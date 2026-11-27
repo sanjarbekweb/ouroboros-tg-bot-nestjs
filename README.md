@@ -1,54 +1,72 @@
-# Ouroboros Telegram AI Bot — NestJS
+# Telegram AI Bot — NestJS Edition
 
-A modular Telegram bot built with NestJS, TypeScript, and Telegraf. It routes conversational text and uploaded documents to Gemini and image prompts to Hugging Face.
+A Telegram bot that sends each kind of request to the right AI service: chat, image generation, slide decks, and file analysis. It is a rewrite of [`ouroboros-tg-bot`](../ouroboros-tg-bot) in NestJS, with one module for each feature.
 
-## Features
+## Commands
 
-| Input | Behavior |
-| --- | --- |
-| `/start` | Welcome message |
-| Plain text | Gemini response with in-memory conversation context |
-| `/reset` | Clear this chat's history |
-| `/image <prompt>` | Generate and send an image |
-| Uploaded document | Download and analyze the file with Gemini |
-
-The published version does not include a presentation command.
+| Input | What happens | Provider |
+| --- | --- | --- |
+| Any text message | Chat reply, with per-user conversation memory | Google Gemini |
+| `/image <prompt>` | Generates an image | Hugging Face (FLUX.1-dev) |
+| `/presentation <topic>` | Writes slide content and sends a `.pptx` file | Gemini + pptxgenjs |
+| `/file`, then upload a document or photo | Reads and explains the file | Gemini (multimodal) |
+| `/reset` | Clears your chat history | — |
+| `/start`, `/help` | Welcome message and help | — |
 
 ## Setup
 
-Use Node.js 22.12+ and npm:
+Requirements: Node.js 20+.
 
-```sh
+```bash
 npm install
+cp .env.example .env
 ```
 
-Copy `.env.example` to `.env` and provide `TELEGRAM_BOT_TOKEN`, `GEMINI_API_KEY`, and `HF_TOKEN`. On PowerShell, use `Copy-Item .env.example .env`.
+Fill in `.env`:
 
-```sh
-npm run start:dev
+| Variable | Where to get it |
+| --- | --- |
+| `TELEGRAM_BOT_TOKEN` | [@BotFather](https://t.me/BotFather) → `/newbot` |
+| `GEMINI_API_KEY` | [Google AI Studio](https://aistudio.google.com/apikey) |
+| `HF_TOKEN` | [Hugging Face → Access tokens](https://huggingface.co/settings/tokens) |
+
+Run it:
+
+```bash
+npm run start:dev     # development, restarts on changes
+npm run build && npm run start:prod
 ```
 
-The bot uses Telegram polling. The Nest HTTP server listens on `PORT`, defaulting to 3000. Run one polling process per bot token.
+The bot uses long polling, so it doesn't need a public URL or webhook.
 
-## Structure
+## Project structure
 
-- `src/telegram/` — command and message routing.
-- `src/chat/` — Gemini chat and in-memory chat history.
-- `src/image/` — image generation.
-- `src/file/` — document analysis.
-- `src/main.ts` — HTTP bootstrap.
-
-## Build and checks
-
-```sh
-npm run build
-npm run start:prod
+```
+src/
+  telegram/       Command and message handlers (nestjs-telegraf)
+  chat/           Gemini chat + chat-memory service
+  image/          Hugging Face image generation
+  presentation/   Slide content generation and .pptx export
+  file/           Document and photo analysis
+  app.module.ts   Root module and config
 ```
 
-Available checks are `npm test`, `npm run test:e2e`, and `npm run test:cov`. `npm run lint` runs ESLint with automatic fixes.
+Each feature is its own Nest module. To change a provider, edit only that module's service.
 
-## Operational notes
+## Scripts
 
-History resets when the process restarts. Text, uploaded file content, and the Telegram user context assembled by the handler are sent to the configured AI providers. Provider availability and account quotas affect responses. Store credentials only in local/server environment configuration.
+| Command | What it does |
+| --- | --- |
+| `npm run start:dev` | Run with watch mode |
+| `npm run build` | Compile to `dist/` |
+| `npm run start:prod` | Run the compiled build |
+| `npm test` / `npm run test:e2e` | Unit / end-to-end tests (Jest) |
+| `npm run lint` / `npm run format` | ESLint / Prettier |
 
-The repository includes [LICENSE](LICENSE); `package.json` separately declares `UNLICENSED`.
+## Notes
+
+Chat history is kept in memory, so it resets when the bot restarts. For production, move it to Redis or a database.
+
+## Tech stack
+
+NestJS 11, Telegraf (nestjs-telegraf), @google/genai, @huggingface/inference, pptxgenjs, TypeScript, Jest.
